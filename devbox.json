@@ -16,7 +16,7 @@
   ],
   "shell": {
     "init_hook": [
-      "export PATH=\"$HOME/.local/bin:$HOME/.local/bin:$PATH\"",
+      "case \":$PATH:\" in *\":$HOME/.local/bin:\"*) ;; *) export PATH=\"$HOME/.local/bin:$PATH\" ;; esac",
       "[ -n \"$USE_VALS\" ] && eval \"$(vals env -export -f .env.vals.yaml)\" || true",
       "[ -f .env ] && source ./.env || true"
     ],
