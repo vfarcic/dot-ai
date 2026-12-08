@@ -49,7 +49,7 @@ const { mockClone, mockStatus } = vi.hoisted(() => ({
 }));
 
 vi.mock('simple-git', () => ({
-  default: vi.fn(() => ({
+  simpleGit: vi.fn(() => ({
     clone: mockClone,
     status: mockStatus,
   })),

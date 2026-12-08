@@ -138,7 +138,7 @@
     "jsonwebtoken": "^9.0.3",
     "mermaid": "^11.16.1",
     "posthog-node": "^5.23.0",
-    "simple-git": "^3.32.3",
+    "simple-git": "^4.3.0",
     "uuid": "^14.0.0",
     "yaml": "^2.8.0"
   },
