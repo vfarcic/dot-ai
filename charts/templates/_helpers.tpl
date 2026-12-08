@@ -208,7 +208,7 @@ Auth credentials are injected as env vars from K8s Secrets (not stored in Config
 {{- end -}}
 {{- if $endpoint -}}
 {{- $plugin := dict "name" $name "url" $endpoint -}}
-{{- if and (eq $name "agentic-tools") (include "dot-ai.pluginAuthEnabled" $) -}}
+{{- if and (eq $name "agentic-tools") (include "dot-ai.pluginAuthTokenAttached" $) -}}
 {{- $_ := set $plugin "authTokenFile" (include "dot-ai.pluginAuthTokenFile" $) -}}
 {{- end -}}
 {{- $plugins = append $plugins $plugin -}}
@@ -228,6 +228,24 @@ Nil-safe so that a values file without the auth key does not break the render.
 {{- if and $config.enabled $config.image ((($config).auth).enabled) -}}
 true
 {{- end -}}
+{{- end -}}
+
+{{/*
+Whether the server sends its token to the agentic-tools plugin. Only to the
+chart-deployed plugin at its generated in-cluster URL: when plugins.agentic-tools.endpoint
+points somewhere else, the token is not sent there (the chart-deployed plugin,
+if any, still enforces auth).
+*/}}
+{{- define "dot-ai.pluginAuthTokenAttached" -}}
+{{- $config := index .Values.plugins "agentic-tools" | default dict -}}
+{{- if and (include "dot-ai.pluginAuthEnabled" .) (not $config.endpoint) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/* The Qdrant subchart's pod name label (its qdrant.name helper honours nameOverride). */}}
+{{- define "dot-ai.qdrantName" -}}
+{{- (.Values.qdrant).nameOverride | default "qdrant" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/* Audience of the token the server sends to the agentic-tools plugin. */}}

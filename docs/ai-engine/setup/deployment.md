@@ -998,10 +998,15 @@ The chart deploys the **agentic-tools plugin** next to the server. The server ca
 The server presents a short-lived ServiceAccount token to the plugin on every call, and the plugin verifies it with a Kubernetes `TokenReview` before running anything:
 
 - The token is a [projected ServiceAccount token](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#launch-a-pod-using-service-account-token-projection) minted for the audience `dot-ai-agentic-tools`. The kubelet rotates it, and the Kubernetes API server does not accept it, so it is useless for anything except calling the plugin.
-- The plugin accepts only the dot-ai server's ServiceAccount. Requests without a token, with a token for another ServiceAccount, or with a pod's ordinary API token get `HTTP 401`. If the plugin cannot reach the Kubernetes API to check a token, it refuses the request (`HTTP 503`) rather than serving it.
+- The plugin accepts only the dot-ai server's ServiceAccount. Requests without a token, with a token for another ServiceAccount, or with a pod's ordinary API token get `HTTP 401`.
+- The plugin remembers a verified token for up to 60 seconds, and never past the token's own expiry, so it doesn't call the Kubernetes API on every request. A token it hasn't verified recently has to be checked again. If the Kubernetes API can't be reached for that check, the plugin refuses the request (`HTTP 503`) rather than serving it.
 - `/health` and `/ready` stay open for probes.
 
 No secret is generated, so this works the same with `helm install`, Argo CD and Flux.
+
+> **Pinned server image?** The token is sent by servers from this release on. If you override `image.tag` to keep an older server while upgrading the chart, the older server sends no token and the plugin rejects its calls (`HTTP 401` in the plugin logs, plugin tools missing in the server). Upgrade the server image together with the chart, or set `plugins.agentic-tools.auth.enabled: false` until you do.
+
+If `plugins.agentic-tools.endpoint` points the server at a plugin you deploy yourself, the server does not send it the token.
 
 The plugin needs one permission for this: `create` on `tokenreviews`. That permission only reports who a token belongs to; it grants no access to cluster resources. The chart grants it in a separate `ClusterRole`, **including to a ServiceAccount you bring yourself** (`serviceAccount.create: false`), so a custom ServiceAccount needs no changes:
 

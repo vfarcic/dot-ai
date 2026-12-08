@@ -319,7 +319,7 @@ spec:
           mountPath: /etc/dot-ai
           readOnly: true
 {{- end }}
-{{- if include "dot-ai.pluginAuthEnabled" . }}
+{{- if include "dot-ai.pluginAuthTokenAttached" . }}
         - name: agentic-tools-token
           mountPath: {{ include "dot-ai.pluginAuthTokenDir" . }}
           readOnly: true
@@ -337,7 +337,7 @@ spec:
         configMap:
           name: {{ include "dot-ai.fullname" . }}-plugins
 {{- end }}
-{{- if include "dot-ai.pluginAuthEnabled" . }}
+{{- if include "dot-ai.pluginAuthTokenAttached" . }}
       # Short-lived token the server presents to the agentic-tools plugin. Its
       # audience is the plugin's, so the Kubernetes API server does not accept it.
       - name: agentic-tools-token

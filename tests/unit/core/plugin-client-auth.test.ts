@@ -20,6 +20,7 @@ import { createServer, Server, IncomingHttpHeaders } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createMockLogger } from '../helpers/mock-logger.js';
 import {
   PluginClient,
@@ -45,7 +46,7 @@ describe('PluginClient auth token', () => {
     });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    dir = mkdtempSync(join(process.cwd(), 'tmp', 'plugin-auth-'));
+    dir = mkdtempSync(join(tmpdir(), 'plugin-auth-'));
   });
 
   afterAll(() => {

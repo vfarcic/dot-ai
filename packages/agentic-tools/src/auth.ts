@@ -149,22 +149,44 @@ export class RequestAuthenticator {
       this.config.allowedUsernames.includes(review.username) &&
       (review.audiences ?? []).includes(this.config.audience);
 
-    this.remember(key, ok);
+    this.remember(key, ok, ok ? jwtExpiryMs(token) : undefined);
     return ok
       ? { ok: true }
       : { ok: false, status: 401, message: 'Unauthorized' };
   }
 
-  private remember(key: string, ok: boolean): void {
+  /**
+   * Cache a review result. An accepted token is never cached past its own
+   * `exp`, so the cache cannot keep serving a token the API server would
+   * now reject as expired.
+   */
+  private remember(key: string, ok: boolean, tokenExpiresAtMs?: number): void {
     if (this.cache.size >= MAX_CACHE_ENTRIES) {
       // Map preserves insertion order: drop the oldest entry.
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);
     }
-    this.cache.set(key, {
-      ok,
-      expiresAt: this.now() + (ok ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS),
-    });
+    let expiresAt = this.now() + (ok ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS);
+    if (tokenExpiresAtMs !== undefined) {
+      expiresAt = Math.min(expiresAt, tokenExpiresAtMs);
+    }
+    this.cache.set(key, { ok, expiresAt });
+  }
+}
+
+/**
+ * Read `exp` (in ms) from a JWT's payload without verifying it. Only used to
+ * shorten how long an already-verified token stays cached, never to accept one.
+ * Returns 0 (cache nothing) when the payload carries no readable `exp`.
+ */
+export function jwtExpiryMs(token: string): number {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1], 'base64url').toString('utf8')
+    ) as { exp?: unknown };
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+  } catch {
+    return 0;
   }
 }
 

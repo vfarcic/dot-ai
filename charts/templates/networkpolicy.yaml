@@ -33,7 +33,7 @@ spec:
       port: {{ $plugin.port }}
 {{- end }}
 {{- if (($np).dataServices).enabled }}
-{{- range $svc := list (dict "on" .Values.qdrant.enabled "name" "qdrant") (dict "on" .Values.localEmbeddings.enabled "name" "local-embeddings") }}
+{{- range $svc := list (dict "on" .Values.qdrant.enabled "name" (include "dot-ai.qdrantName" .)) (dict "on" .Values.localEmbeddings.enabled "name" "local-embeddings") }}
 {{- if $svc.on }}
 ---
 # Only the dot-ai server, the agentic-tools plugin and {{ $svc.name }}'s own peers may call {{ $svc.name }}.

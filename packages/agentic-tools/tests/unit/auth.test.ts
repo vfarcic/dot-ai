@@ -14,15 +14,25 @@ import {
   RequestAuthenticator,
   TokenReviewer,
   extractBearerToken,
+  jwtExpiryMs,
   loadAuthConfig,
 } from '../../src/auth';
 import { createRequestHandler } from '../../src/server';
 
 const AUDIENCE = 'dot-ai-agentic-tools';
 const SERVER_SA = 'system:serviceaccount:dot-ai:dot-ai';
-const GOOD_TOKEN = 'header.server-payload.signature';
-const OTHER_SA_TOKEN = 'header.other-payload.signature';
-const API_AUDIENCE_TOKEN = 'header.api-audience-payload.signature';
+/** Unsigned JWT-shaped token; the fake reviewer decides validity, the payload only carries `exp`. */
+function jwt(sub: string, expSeconds: number): string {
+  const b64 = (o: object) =>
+    Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${b64({ alg: 'RS256' })}.${b64({ sub, exp: expSeconds })}.signature`;
+}
+
+// Far enough in the future that only the cache TTL decides expiry in these tests.
+const FAR_EXP = 4_000_000_000;
+const GOOD_TOKEN = jwt('server', FAR_EXP);
+const OTHER_SA_TOKEN = jwt('other', FAR_EXP);
+const API_AUDIENCE_TOKEN = jwt('api-audience', FAR_EXP);
 
 const ENABLED = {
   enabled: true,
@@ -161,6 +171,44 @@ describe('RequestAuthenticator', () => {
       ok: true,
     });
     expect(calls).toEqual([GOOD_TOKEN, GOOD_TOKEN]);
+  });
+
+  it('never serves an accepted token from the cache past its own exp', async () => {
+    const calls: string[] = [];
+    let now = 1_000_000_000;
+    // Expires 5s from "now": shorter than the 60s cache TTL.
+    const shortLived = jwt('server', now / 1000 + 5);
+    const reviewer: TokenReviewer = async token => {
+      calls.push(token);
+      return {
+        authenticated: true,
+        username: SERVER_SA,
+        audiences: [AUDIENCE],
+      };
+    };
+    const auth = new RequestAuthenticator(ENABLED, reviewer, () => now);
+
+    expect(await auth.authenticate(`Bearer ${shortLived}`)).toEqual({
+      ok: true,
+    });
+    now += 4_000;
+    expect(await auth.authenticate(`Bearer ${shortLived}`)).toEqual({
+      ok: true,
+    });
+    expect(calls).toHaveLength(1);
+
+    // Past exp the cache no longer answers; the token is reviewed again.
+    now += 2_000;
+    await auth.authenticate(`Bearer ${shortLived}`);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reads exp from a JWT payload and returns 0 when it cannot', () => {
+    expect(jwtExpiryMs(jwt('x', 1_700_000_000))).toBe(1_700_000_000_000);
+    expect(jwtExpiryMs('a.not-base64-json.c')).toBe(0);
+    expect(jwtExpiryMs(`a.${Buffer.from('{}').toString('base64url')}.c`)).toBe(
+      0
+    );
   });
 
   it('caches rejections for a shorter time', async () => {

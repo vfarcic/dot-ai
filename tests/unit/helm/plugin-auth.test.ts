@@ -155,6 +155,26 @@ describe('agentic-tools caller authentication', () => {
     expect(find(docs, 'ClusterRole', 'rel-dot-ai-plugin-auth')).toBeUndefined();
   });
 
+  test('does not send the token to an endpoint override, even with the default image kept', () => {
+    // Helm keeps the default image when only endpoint is overridden, so the
+    // chart still deploys and protects its own plugin, but the server talks to
+    // the endpoint, which must not receive the server's token.
+    const docs = render([
+      'plugins.agentic-tools.endpoint=http://elsewhere:8080',
+    ]);
+
+    expect(pluginsJson(docs)).toEqual([
+      { name: 'agentic-tools', url: 'http://elsewhere:8080' },
+    ]);
+    expect(serverPod(docs).volumes.map((v: Doc) => v.name)).not.toContain(
+      'agentic-tools-token'
+    );
+    expect(pluginEnv(docs)).toMatchObject({
+      DOT_AI_PLUGIN_AUTH_ENABLED: 'true',
+    });
+    expect(find(docs, 'ClusterRole', 'rel-dot-ai-plugin-auth')).toBeDefined();
+  });
+
   test('renders when the auth map is removed', () => {
     const docs = render(['plugins.agentic-tools.auth=null']);
     expect(pluginEnv(docs)).toMatchObject({
@@ -237,6 +257,22 @@ describe('networkPolicy', () => {
     expect(
       find(docs, 'StatefulSet', 'rel-qdrant')!.spec.template.metadata.labels
     ).toMatchObject(qdrant.spec.podSelector.matchLabels);
+  });
+
+  test('follows a Qdrant nameOverride so the policy still selects the Qdrant pods', () => {
+    const docs = render([
+      'networkPolicy.dataServices.enabled=true',
+      'qdrant.nameOverride=private-vector',
+    ]);
+    const policy = find(docs, 'NetworkPolicy', 'rel-private-vector')!;
+    const sts = docs.find(d => d.kind === 'StatefulSet')!;
+    expect(sts.spec.template.metadata.labels).toMatchObject(
+      policy.spec.podSelector.matchLabels
+    );
+    expect(policy.spec.podSelector.matchLabels).toEqual({
+      'app.kubernetes.io/name': 'private-vector',
+      'app.kubernetes.io/instance': 'rel',
+    });
   });
 
   test('can be turned off entirely', () => {
