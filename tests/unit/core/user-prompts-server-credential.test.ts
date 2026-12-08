@@ -62,7 +62,7 @@ vi.mock('node:child_process', async importOriginal => {
 });
 
 vi.mock('simple-git', () => ({
-  default: vi.fn(() => ({
+  simpleGit: vi.fn(() => ({
     clone: mockClone,
     status: mockStatus,
     getRemotes: mockGetRemotes,

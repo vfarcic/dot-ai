@@ -12,7 +12,7 @@
  * - GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_APP_INSTALLATION_ID: GitHub App config
  */
 
-import simpleGit, { SimpleGit, SimpleGitOptions } from 'simple-git';
+import { simpleGit, SimpleGit, SimpleGitOptions } from 'simple-git';
 import { spawn } from 'node:child_process';
 import * as jwt from 'jsonwebtoken';
 import * as fs from 'fs';
