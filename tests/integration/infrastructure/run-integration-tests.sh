@@ -158,6 +158,30 @@ if [[ "${SKIP_ARGOCD}" != "true" ]]; then
         log_error "Failed to install Argo CD"
         exit 1
     }
+    # The `default` AppProject is created by argocd-server at startup, and the
+    # server is disabled above, so nothing else creates it. Without it every
+    # Application fails with "referencing project default which does not exist"
+    # and never syncs. Create it explicitly, with the permissive defaults
+    # argocd-server would have used.
+    kubectl apply -f - <<'EOF' || {
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos:
+    - '*'
+  destinations:
+    - namespace: '*'
+      server: '*'
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+EOF
+        log_error "Failed to create the Argo CD default AppProject"
+        exit 1
+    }
 else
     log_warn "Skipping Argo CD installation (SKIP_ARGOCD=true)"
 fi
