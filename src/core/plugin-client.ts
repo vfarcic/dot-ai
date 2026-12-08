@@ -15,6 +15,7 @@ import {
   InvokeResponse,
 } from './plugin-types';
 import { Logger } from './error-handling';
+import { readFileSync } from 'node:fs';
 
 /**
  * Error thrown when plugin communication fails
@@ -136,10 +137,44 @@ export class PluginClient {
   }
 
   /**
+   * Build request headers, adding the bearer token when the plugin is
+   * configured with one. The file is read per request because the kubelet
+   * rotates projected ServiceAccount tokens.
+   */
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (this.config.authTokenFile) {
+      let token: string;
+      try {
+        token = readFileSync(this.config.authTokenFile, 'utf-8').trim();
+      } catch (error) {
+        throw new PluginClientError(
+          `Cannot read plugin auth token from ${this.config.authTokenFile}: ${error instanceof Error ? error.message : String(error)}`,
+          this.config.name,
+          this.config.url,
+          error instanceof Error ? error : undefined
+        );
+      }
+      if (!token) {
+        throw new PluginClientError(
+          `Plugin auth token file ${this.config.authTokenFile} is empty`,
+          this.config.name,
+          this.config.url
+        );
+      }
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
+  /**
    * Execute a request to the plugin's /execute endpoint
    */
   private async execute<T>(request: ExecuteRequest): Promise<T> {
     const executeUrl = `${this.config.url}/execute`;
+    const headers = this.buildHeaders();
 
     try {
       const controller = new AbortController();
@@ -147,9 +182,7 @@ export class PluginClient {
 
       const response = await fetch(executeUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify(request),
         signal: controller.signal,
       });

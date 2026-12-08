@@ -207,9 +207,57 @@ Auth credentials are injected as env vars from K8s Secrets (not stored in Config
 {{- fail (printf "plugins.%s is enabled but has neither endpoint nor image configured" $name) -}}
 {{- end -}}
 {{- if $endpoint -}}
-{{- $plugins = append $plugins (dict "name" $name "url" $endpoint) -}}
+{{- $plugin := dict "name" $name "url" $endpoint -}}
+{{- if and (eq $name "agentic-tools") (include "dot-ai.pluginAuthTokenAttached" $) -}}
+{{- $_ := set $plugin "authTokenFile" (include "dot-ai.pluginAuthTokenFile" $) -}}
+{{- end -}}
+{{- $plugins = append $plugins $plugin -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $plugins | toJson -}}
+{{- end -}}
+
+{{/*
+agentic-tools caller authentication (plugins.agentic-tools.auth.enabled).
+Renders "true" when the chart deploys the plugin and auth is on, else empty.
+Nil-safe so that a values file without the auth key does not break the render.
+*/}}
+{{- define "dot-ai.pluginAuthEnabled" -}}
+{{- $config := index .Values.plugins "agentic-tools" | default dict -}}
+{{- if and $config.enabled $config.image ((($config).auth).enabled) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the server sends its token to the agentic-tools plugin. Only to the
+chart-deployed plugin at its generated in-cluster URL: when plugins.agentic-tools.endpoint
+points somewhere else, the token is not sent there (the chart-deployed plugin,
+if any, still enforces auth).
+*/}}
+{{- define "dot-ai.pluginAuthTokenAttached" -}}
+{{- $config := index .Values.plugins "agentic-tools" | default dict -}}
+{{- if and (include "dot-ai.pluginAuthEnabled" .) (not $config.endpoint) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/* The Qdrant subchart's pod name label (its qdrant.name helper honours nameOverride). */}}
+{{- define "dot-ai.qdrantName" -}}
+{{- (.Values.qdrant).nameOverride | default "qdrant" | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Audience of the token the server sends to the agentic-tools plugin. */}}
+{{- define "dot-ai.pluginAuthAudience" -}}
+dot-ai-agentic-tools
+{{- end -}}
+
+{{/* Where the server's projected token for the plugin is mounted. */}}
+{{- define "dot-ai.pluginAuthTokenDir" -}}
+/var/run/secrets/dot-ai/agentic-tools
+{{- end -}}
+
+{{- define "dot-ai.pluginAuthTokenFile" -}}
+{{ include "dot-ai.pluginAuthTokenDir" . }}/token
 {{- end -}}
