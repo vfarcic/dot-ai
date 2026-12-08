@@ -472,6 +472,15 @@ plugins:
       repository: ghcr.io/vfarcic/dot-ai-agentic-tools
       tag: "2.4.0"
     port: 8080
+    # Caller authentication for the plugin's /execute endpoint. The plugin runs tools
+    # with the dot-ai ServiceAccount, so it only answers the dot-ai server: the server
+    # sends a short-lived ServiceAccount token minted for the plugin (projected volume),
+    # and the plugin verifies it with a Kubernetes TokenReview. Nothing to configure —
+    # no secret is generated, so it works the same with Helm, Argo CD and Flux. The chart
+    # grants the ServiceAccount `create` on tokenreviews, including a ServiceAccount you
+    # bring yourself (serviceAccount.create: false).
+    auth:
+      enabled: true                 # Disable only if you protect the plugin some other way
     # RBAC created automatically by chart (hardcoded for agentic-tools)
     env: []                         # Additional environment variables
     envFrom: []                     # Environment from ConfigMaps/Secrets
@@ -504,6 +513,19 @@ plugins:
   #   endpoint: "http://my-plugin.other-namespace.svc:8080"
   #   # NOTE: You are responsible for deploying this plugin and
   #   # ensuring it has appropriate Kubernetes RBAC permissions.
+
+# NetworkPolicies restricting which pods can reach dot-ai's internal services.
+# Only take effect on clusters whose network plugin enforces NetworkPolicy.
+networkPolicy:
+  # Only the dot-ai server may reach the agentic-tools plugin. Nothing else calls it.
+  plugin:
+    enabled: true
+  # Only the dot-ai server and the agentic-tools plugin may reach the bundled Qdrant
+  # (qdrant.enabled) and local embeddings (localEmbeddings.enabled). Off by default
+  # because other workloads (e.g. backup jobs, dashboards) may call Qdrant directly;
+  # turn it on if nothing outside dot-ai needs them.
+  dataServices:
+    enabled: false
 
 # MCP Server Integration (PRD #358, PRD #414)
 # Connect to external MCP servers running in the cluster to augment

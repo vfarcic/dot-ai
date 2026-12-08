@@ -1,0 +1,44 @@
+{{- /*
+Lets the agentic-tools plugin verify the dot-ai server's token with a TokenReview
+(plugins.agentic-tools.auth.enabled). Created whether or not the chart creates the
+ServiceAccount, so a ServiceAccount you bring yourself (serviceAccount.create: false)
+gets this one permission without any action on your side. TokenReview only reports
+who a token belongs to; it grants no access to cluster resources.
+*/ -}}
+{{- if include "dot-ai.pluginAuthEnabled" . }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "dot-ai.fullname" . }}-plugin-auth
+  labels:
+    {{- include "dot-ai.labels" . | nindent 4 }}
+  {{- $annotations := include "dot-ai.annotations" (dict "global" .Values.annotations "local" nil) -}}
+  {{- if $annotations }}
+  annotations:
+    {{- $annotations | nindent 4 }}
+  {{- end }}
+rules:
+- apiGroups: ["authentication.k8s.io"]
+  resources: ["tokenreviews"]
+  verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "dot-ai.fullname" . }}-plugin-auth
+  labels:
+    {{- include "dot-ai.labels" . | nindent 4 }}
+  {{- $annotations := include "dot-ai.annotations" (dict "global" .Values.annotations "local" nil) -}}
+  {{- if $annotations }}
+  annotations:
+    {{- $annotations | nindent 4 }}
+  {{- end }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "dot-ai.fullname" . }}-plugin-auth
+subjects:
+- kind: ServiceAccount
+  name: {{ include "dot-ai.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace }}
+{{- end }}

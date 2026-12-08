@@ -121,11 +121,20 @@ export class PluginManager {
           `Plugin at index ${index} (${p.name || 'unnamed'}) is missing required 'url' field`
         );
       }
+      if (
+        p.authTokenFile !== undefined &&
+        (typeof p.authTokenFile !== 'string' || p.authTokenFile === '')
+      ) {
+        throw new Error(
+          `Plugin at index ${index} (${p.name || 'unnamed'}) has an invalid 'authTokenFile' field: must be a non-empty string`
+        );
+      }
       return {
         name: p.name || `plugin-${index}`,
         url: p.url,
         timeout: p.timeout,
         required: p.required,
+        ...(p.authTokenFile ? { authTokenFile: p.authTokenFile } : {}),
       };
     });
   }

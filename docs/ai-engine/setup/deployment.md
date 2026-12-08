@@ -989,6 +989,75 @@ Adding a host takes effect on server restart (it is container configuration, so 
 
 **Upgrading from a release before this value existed?** Pushing to a GitLab, Bitbucket, or self-hosted remote stops working until you add its host. See [Upgrading: Pushing to a Non-GitHub Host Now Requires an Allowlist Entry](authorization.md#upgrading-pushing-to-a-non-github-host-now-requires-an-allowlist-entry).
 
+## Internal Service Access
+
+The chart deploys the **agentic-tools plugin** next to the server. The server calls the plugin to run Kubernetes tools (kubectl, Helm, shell commands for remediation), and the plugin runs them with the dot-ai ServiceAccount. Two defaults make sure only the dot-ai server can call it. Neither needs any configuration.
+
+### Plugin Caller Authentication
+
+The server presents a short-lived ServiceAccount token to the plugin on every call, and the plugin verifies it with a Kubernetes `TokenReview` before running anything:
+
+- The token is a [projected ServiceAccount token](https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#launch-a-pod-using-service-account-token-projection) minted for the audience `dot-ai-agentic-tools`. The kubelet rotates it, and the Kubernetes API server does not accept it, so it is useless for anything except calling the plugin.
+- The plugin accepts only the dot-ai server's ServiceAccount. Requests without a token, with a token for another ServiceAccount, or with a pod's ordinary API token get `HTTP 401`. If the plugin cannot reach the Kubernetes API to check a token, it refuses the request (`HTTP 503`) rather than serving it.
+- `/health` and `/ready` stay open for probes.
+
+No secret is generated, so this works the same with `helm install`, Argo CD and Flux.
+
+The plugin needs one permission for this: `create` on `tokenreviews`. That permission only reports who a token belongs to; it grants no access to cluster resources. The chart grants it in a separate `ClusterRole`, **including to a ServiceAccount you bring yourself** (`serviceAccount.create: false`), so a custom ServiceAccount needs no changes:
+
+```bash
+$ helm template dot-ai-mcp oci://ghcr.io/vfarcic/dot-ai/charts/dot-ai:$DOT_AI_VERSION \
+    --namespace dot-ai \
+    --set secrets.auth.token=t --set secrets.anthropic.apiKey=k \
+    --set serviceAccount.create=false --set serviceAccount.name=my-readonly-sa \
+  | grep -A4 "^subjects:"
+subjects:
+- kind: ServiceAccount
+  name: my-readonly-sa
+  namespace: dot-ai
+```
+
+To see what the plugin is configured to accept:
+
+```bash
+$ helm template dot-ai-mcp oci://ghcr.io/vfarcic/dot-ai/charts/dot-ai:$DOT_AI_VERSION \
+    --namespace dot-ai \
+    --set secrets.auth.token=t --set secrets.anthropic.apiKey=k \
+  | grep -A1 DOT_AI_PLUGIN_AUTH
+        - name: DOT_AI_PLUGIN_AUTH_ENABLED
+          value: "true"
+        - name: DOT_AI_PLUGIN_AUTH_AUDIENCE
+          value: "dot-ai-agentic-tools"
+        - name: DOT_AI_PLUGIN_AUTH_ALLOWED_USERNAMES
+          value: "system:serviceaccount:dot-ai:dot-ai-mcp"
+```
+
+Turn it off only if you protect the plugin some other way. With it off, any pod that can reach the plugin's Service can run tools with the dot-ai ServiceAccount:
+
+```yaml
+plugins:
+  agentic-tools:
+    auth:
+      enabled: false
+```
+
+### NetworkPolicies
+
+The chart also ships NetworkPolicies that restrict **ingress** (egress is untouched). They only take effect if your cluster's network plugin enforces NetworkPolicy.
+
+| Value | Default | Allows in |
+|-------|---------|-----------|
+| `networkPolicy.plugin.enabled` | ✅ `true` | The agentic-tools plugin accepts connections only from the dot-ai server pods. Nothing else calls the plugin. |
+| `networkPolicy.dataServices.enabled` | ❌ `false` | The bundled Qdrant (`qdrant.enabled`) and local embeddings (`localEmbeddings.enabled`) accept connections only from the dot-ai server, the agentic-tools plugin and their own peers. |
+
+`dataServices` is opt-in because other workloads, such as backup jobs or dashboards, may call Qdrant directly. If nothing outside dot-ai uses them, turn it on:
+
+```yaml
+networkPolicy:
+  dataServices:
+    enabled: true
+```
+
 ## TLS Configuration
 
 HTTPS is required for OAuth authentication (`dex.enabled: true`). If you only use static token authentication, HTTPS is optional.

@@ -19,6 +19,14 @@ export interface PluginConfig {
   timeout?: number;
   /** Optional: Whether plugin is required (fail startup if unavailable) */
   required?: boolean;
+  /**
+   * Optional: file holding a bearer token to send to this plugin.
+   * The chart points it at a projected ServiceAccount token minted for the
+   * plugin's audience. Re-read on every request because the kubelet rotates it.
+   * Plugins without it get no Authorization header, so the token never leaves
+   * for a plugin that was not configured to receive it.
+   */
+  authTokenFile?: string;
 }
 
 /**

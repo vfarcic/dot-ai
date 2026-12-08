@@ -1,0 +1,70 @@
+{{- /*
+NetworkPolicies for dot-ai's internal services. They restrict ingress only; egress
+is untouched. They have no effect on clusters whose network plugin does not
+enforce NetworkPolicy.
+*/ -}}
+{{- $np := .Values.networkPolicy | default dict -}}
+{{- $plugin := index .Values.plugins "agentic-tools" | default dict -}}
+{{- if and ((($np).plugin).enabled) $plugin.enabled $plugin.image }}
+---
+# Only the dot-ai server may call the agentic-tools plugin.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-agentic-tools
+  labels:
+    {{- include "dot-ai.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin
+    app.kubernetes.io/part-of: dot-ai
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agentic-tools
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "dot-ai.selectorLabels" . | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ $plugin.port }}
+{{- end }}
+{{- if (($np).dataServices).enabled }}
+{{- range $svc := list (dict "on" .Values.qdrant.enabled "name" "qdrant") (dict "on" .Values.localEmbeddings.enabled "name" "local-embeddings") }}
+{{- if $svc.on }}
+---
+# Only the dot-ai server, the agentic-tools plugin and {{ $svc.name }}'s own peers may call {{ $svc.name }}.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $svc.name }}
+  labels:
+    {{- include "dot-ai.labels" $ | nindent 4 }}
+    app.kubernetes.io/part-of: dot-ai
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $svc.name }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- include "dot-ai.selectorLabels" $ | nindent 10 }}
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: agentic-tools
+          app.kubernetes.io/instance: {{ $.Release.Name }}
+    # Peers of the same service (e.g. Qdrant replicas in a cluster)
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: {{ $svc.name }}
+          app.kubernetes.io/instance: {{ $.Release.Name }}
+{{- end }}
+{{- end }}
+{{- end }}
